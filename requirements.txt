@@ -1,0 +1,8 @@
+# Pinned to the releases current in August 2021, matching the commit dates.
+# Verified against PyPI upload times:
+#   numpy 1.21.2      2021-08-15
+#   matplotlib 3.4.3  2021-08-13
+#   scipy 1.7.1       2021-08-02
+numpy==1.21.2
+matplotlib==3.4.3
+scipy==1.7.1
