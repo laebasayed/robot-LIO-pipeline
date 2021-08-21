@@ -1,0 +1,26 @@
+Sahayak LiDAR-inertial odometry - run summary
+
+python 3.8.10   numpy 1.21.2   matplotlib 3.4.3   scipy 1.7.1
+
+steps                       274  (49.8 s at 5.5 Hz)
+loop length                 27.36 m
+lidar                       RPLIDAR A2M8, 360 rays, 1.00 deg, 0.2-6.0 m, 5.5 Hz
+
+ATE (RMSE) fused            0.3053 m
+ATE (RMSE) wheel odometry   1.9607 m
+final position error fused  0.3867 m
+final position error odom   3.3842 m
+max position error fused    0.4286 m
+max position error odom     3.5579 m
+
+heading RMSE fused          3.65 deg
+heading RMSE odometry       25.84 deg
+
+gyro bias, true             0.692 deg/s
+gyro bias, estimated        0.500 deg/s
+scan-match residual (mean)  0.0160 m
+
+map occupied cells          3762
+map known cells             14852
+occupied cell -> wall, mean 0.1501 m
+occupied cell -> wall, p90  0.3600 m
