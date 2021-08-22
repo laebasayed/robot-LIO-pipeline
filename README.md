@@ -5,9 +5,13 @@ robot built at **IvLabs**, VNIT Nagpur, and prototyped at AIIMS Nagpur.
 
 Sahayak carried a **Slamtec RPLIDAR A2M8** 2D LiDAR alongside an Intel RealSense
 R200 and a Jetson Nano. Its mapping pipeline used Hector SLAM and GMapping on ROS 1
-Noetic, with odometry fused against inertial readings. This repository is that
-pipeline, reconstructed as a self-contained Python implementation so it runs without
-ROS and without a robot.
+Noetic, with odometry fused against inertial readings.
+
+This repository rebuilds that pipeline in Python. The sensor and mapper parameters are
+Sahayak's own, taken from its URDF and Hector launch file; the implementation is
+written from scratch so the algorithm can be run, measured and tested on any machine —
+no ROS install, no Gazebo, no robot. What the original nodes did on the robot, this
+does in about a thousand lines you can execute in five seconds.
 
 | | |
 | --- | --- |
