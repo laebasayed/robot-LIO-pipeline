@@ -36,7 +36,7 @@ class Pipeline:
 
         self.local_map = None
         self.map_window = 6
-        self.snapshot_index = 260
+        self.snapshot_index = 220
         self.snapshot_local_map = None
         self.snapshot_points_robot = None
         self.snapshot_predicted = None
@@ -98,7 +98,7 @@ class Pipeline:
             # --- mapping -------------------------------------------------------
             pose = fused[k]
             scan_world = scan_to_points(pose, points_robot)
-            self.grid.update(pose[:2], scan_world)
+            self.grid.update(pose[:2], scan_world, max_range=self.lidar.angle_max)
             self._append_local_map(scan_world)
 
         self.last_bias = ekf.bias

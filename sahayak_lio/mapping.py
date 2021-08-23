@@ -29,8 +29,14 @@ class OccupancyGrid:
         rows = np.floor(points[:, 1] / self.resolution).astype(int)
         return rows, cols
 
-    def update(self, origin, points, max_range=12.0, samples=48):
-        """Integrate one scan: `points` are obstacle hits in the world frame."""
+    def update(self, origin, points, max_range=6.0, samples=None):
+        """
+        Integrate one scan: `points` are obstacle hits in the world frame.
+
+        `samples` is chosen so the free-space marks are no further apart than one
+        grid cell. Sampling more coarsely than the resolution leaves gaps, which
+        accumulate into visible streaks and leave cells falsely unknown.
+        """
         if len(points) == 0:
             return
 
@@ -42,15 +48,25 @@ class OccupancyGrid:
         if len(points) == 0:
             return
 
+        if samples is None:
+            samples = max(2, int(round(max_range / self.resolution)) + 1)
+
         # sample along each ray, excluding the endpoint itself
         frac = np.linspace(0.0, 1.0, samples, endpoint=False)
         rays = origin[None, :, None] + vec[:, :, None] * frac[None, None, :]
-        free_pts = rays.transpose(1, 2, 0).reshape(-1, 2)
+        # (rays, samples, xyz) so each row of the reshape is one (x, y) pair
+        free_pts = rays.transpose(0, 2, 1).reshape(-1, 2)
 
         rows, cols = self.world_to_grid(free_pts)
         valid = (rows >= 0) & (rows < self.height) & (cols >= 0) & (cols < self.width)
         idx = rows[valid] * self.width + cols[valid]
-        np.add.at(self.log_odds.reshape(-1), idx, L_FREE)
+
+        # A cell already carrying wall evidence is left alone: without loop closure
+        # the poses drift, and free-space rays from a drifted pose would otherwise
+        # vote a real wall away.
+        flat = self.log_odds.reshape(-1)
+        uncertain = flat[idx] < 0.5
+        np.add.at(flat, idx[uncertain], L_FREE)
 
         rows, cols = self.world_to_grid(points)
         valid = (rows >= 0) & (rows < self.height) & (cols >= 0) & (cols < self.width)

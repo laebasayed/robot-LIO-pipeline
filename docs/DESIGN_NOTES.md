@@ -84,8 +84,22 @@ with perfect inputs.
 **Loop closure is deliberately absent.** A linear redistribution of the closing error
 fixes the final pose but degrades the map, because moving poses independently breaks
 the local consistency that produced the map. The correct fix is a pose-graph
-optimiser, which is out of scope here. The residual 0.15 m smear around the loop is
+optimiser, which is out of scope here. The residual 0.14 m smear around the loop is
 the honest consequence.
+
+**Free-space rasterisation has an axis-order trap.** The ray samples are built as
+`(ray, coordinate, sample)` and must be reshaped as `(ray, sample, coordinate)` before
+being flattened into grid coordinates. Reshaping in the wrong order does not error —
+it silently writes every free-space mark to an unrelated cell. The symptom is a map
+that looks streaky and leaves most of the corridor unknown, while the occupied cells
+still line up with the walls, so the failure is easy to miss. There is a regression
+test for it: a single ray along +x must mark the cell at (1.0, 0.0) free and leave
+(0.0, 1.0) untouched.
+
+**Confirmed walls are protected from free-space votes.** With drift, rays fired from a
+slightly wrong pose sweep across real walls and would vote them away. A cell that
+already carries wall evidence is therefore not decremented further. Without this the
+map keeps only 56 occupied cells; with it, 2,735.
 
 **ICP rather than Hector's scan matcher.** Hector uses a multi-resolution
 Gauss-Newton method over the occupancy grid. Point-to-point ICP against recent scans

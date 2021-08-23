@@ -127,6 +127,28 @@ def test_odometry_integration():
     check(-np.pi <= wrapped[2] <= np.pi, "heading is wrapped to [-pi, pi]")
 
 
+def test_free_space_lands_on_the_ray():
+    """
+    Regression test: the free-space samples must be reshaped as (ray, sample, xy).
+    With the axes in the wrong order the marks scatter into unrelated cells, which
+    is hard to spot in the finished map but trivial to catch here.
+    """
+    grid = OccupancyGrid(4.0, 4.0, resolution=0.04)
+    origin = np.array([0.0, 0.0])
+    grid.update(origin, np.array([[2.0, 0.0]]), max_range=2.0)
+
+    prob = grid.probability
+    res = grid.resolution
+    # rows are y, columns are x
+    on_ray_row, on_ray_col = int(0.0 / res), int(1.0 / res)     # (x=1.0, y=0.0)
+    off_ray_row, off_ray_col = int(1.0 / res), int(0.0 / res)   # (x=0.0, y=1.0)
+
+    check(prob[on_ray_row, on_ray_col] < 0.5,
+          "a cell 1 m along the only ray is marked free")
+    check(abs(prob[off_ray_row, off_ray_col] - 0.5) < 1e-9,
+          "a cell off the ray is left untouched")
+
+
 def test_mapping_with_true_poses():
     """A map built from perfect poses must sit on the real walls."""
     lidar = A2M8(seed=1)
@@ -162,6 +184,7 @@ def main():
     test_icp_recovers_transform()
     test_ekf_learns_bias()
     test_odometry_integration()
+    test_free_space_lands_on_the_ray()
     test_mapping_with_true_poses()
 
     print()

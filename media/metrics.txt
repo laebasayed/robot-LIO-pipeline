@@ -20,7 +20,7 @@ gyro bias, true             0.692 deg/s
 gyro bias, estimated        0.500 deg/s
 scan-match residual (mean)  0.0160 m
 
-map occupied cells          3762
-map known cells             14852
-occupied cell -> wall, mean 0.1501 m
-occupied cell -> wall, p90  0.3600 m
+map occupied cells          2735
+map known cells             76331
+occupied cell -> wall, mean 0.1409 m
+occupied cell -> wall, p90  0.3200 m

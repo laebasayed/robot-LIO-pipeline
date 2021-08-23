@@ -150,7 +150,7 @@ Nothing here needs ROS.
 ## Known limitations
 
 - **No loop closure.** Scan matching is locally consistent but drifts globally, so
-  the map smears by 0.15 m on average around the loop. A proper fix is a pose
+  the map smears by 0.14 m on average around the loop. A proper fix is a pose
   graph; a naive "distribute the closing error linearly" version was tried and made
   the map *worse*, because moving poses independently breaks the local consistency
   that produced the map in the first place.
