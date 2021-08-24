@@ -19,6 +19,7 @@ from sahayak_lio.ekf import PoseEKF, _wrap
 from sahayak_lio.lidar_a2m8 import A2M8, SCAN_PERIOD
 from sahayak_lio.mapping import OccupancyGrid
 from sahayak_lio.odometry import IMU, WheelOdometry
+from sahayak_lio.pose_graph import PoseGraph, relative_pose
 from sahayak_lio.scan_match import icp, scan_to_points, transform_points
 from sahayak_lio.world import ROOM_W, ROOM_H, world_segments, trajectory
 
@@ -178,12 +179,60 @@ def test_mapping_with_true_poses():
           f"a good share of occupied cells lie on the room boundary ({100 * on_outer.mean():.1f}%)")
 
 
+def test_relative_pose_round_trip():
+    a = np.array([1.0, 2.0, 0.4])
+    b = np.array([3.0, 0.5, -0.7])
+    z = relative_pose(a, b)
+
+    # placing z back into a's frame must reproduce b
+    c, s = np.cos(a[2]), np.sin(a[2])
+    x = a[0] + c * z[0] - s * z[1]
+    y = a[1] + s * z[0] + c * z[1]
+    check(np.allclose([x, y], b[:2], atol=1e-9), "relative pose composes back to the original")
+    check(abs(_wrap(z[2] - _wrap(b[2] - a[2]))) < 1e-9, "relative heading is the wrapped difference")
+
+
+def test_pose_graph_recovers_from_drift():
+    """
+    Given exact relative measurements and an exact closing edge, the optimiser must
+    pull a deliberately drifted initial guess back onto the true shape.
+    """
+    n = 40
+    angles = np.linspace(0.0, 2.0 * np.pi, n, endpoint=False)
+    truth = np.column_stack([3.0 * np.cos(angles), 3.0 * np.sin(angles),
+                             (angles + np.pi / 2 + np.pi) % (2 * np.pi) - np.pi])
+
+    chain = [(i, i + 1, relative_pose(truth[i], truth[i + 1])) for i in range(n - 1)]
+    loop = (0, n - 1, relative_pose(truth[0], truth[-1]))
+
+    # a drifted guess: heading slowly biased, positions integrated from it
+    drift = truth.copy()
+    for i in range(1, n):
+        drift[i, 2] = _wrap(drift[i, 2] + 0.02 * i)
+        drift[i, 0] = drift[i - 1, 0] + 0.45 * np.cos(drift[i, 2])
+        drift[i, 1] = drift[i - 1, 1] + 0.45 * np.sin(drift[i, 2])
+
+    def ate_of(poses):
+        return float(np.sqrt(np.mean(np.sum((poses[:, :2] - truth[:, :2]) ** 2, axis=1))))
+
+    # build() normally derives the chain from the estimate; here the whole point is
+    # to supply constraints that are independent of the (wrong) initial guess
+    graph = PoseGraph(drift, chain + [loop])
+    optimised, result = graph.optimise()
+
+    check(ate_of(drift) > 0.3, f"the drifted guess really is wrong ({ate_of(drift):.2f} m)")
+    check(ate_of(optimised) < 0.1, f"optimiser recovers the true shape ({ate_of(optimised):.3f} m)")
+    check(result.success or result.cost < 1e-6, "optimiser converges")
+
+
 def main():
     test_lidar_spec()
     test_scan_geometry()
     test_icp_recovers_transform()
     test_ekf_learns_bias()
     test_odometry_integration()
+    test_relative_pose_round_trip()
+    test_pose_graph_recovers_from_drift()
     test_free_space_lands_on_the_ray()
     test_mapping_with_true_poses()
 

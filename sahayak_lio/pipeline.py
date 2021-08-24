@@ -19,6 +19,7 @@ import numpy as np
 from .ekf import PoseEKF
 from .lidar_a2m8 import A2M8, SCAN_PERIOD
 from .mapping import OccupancyGrid
+from .pose_graph import build as build_graph, relative_pose
 from .odometry import IMU, WheelOdometry
 from .scan_match import icp, scan_to_points
 from .world import ROOM_W, ROOM_H, world_segments, trajectory
@@ -37,6 +38,8 @@ class Pipeline:
         self.local_map = None
         self.map_window = 6
         self.last_bias = 0.0
+        self.scans = []
+        self.first_map = None
 
     def run(self):
         positions, headings = trajectory(steps=self.steps)
@@ -85,6 +88,11 @@ class Pipeline:
 
             fused[k] = ekf.pose
 
+            self.scans.append(points_robot)
+            if k == 12 and self.local_map is not None:
+                # keep an early snapshot to close the loop against
+                self.first_map = self.local_map.copy()
+
             # --- mapping -------------------------------------------------------
             pose = fused[k]
             scan_world = scan_to_points(pose, points_robot)
@@ -114,6 +122,45 @@ class Pipeline:
             self.local_map = np.vstack([self.local_map, scan_world])
         if len(self.local_map) > self.map_window * 4000:
             self.local_map = self.local_map[-self.map_window * 4000:]
+
+
+    def close_loop(self, fused, max_gap=1.5):
+        """
+        Detect the revisit and optimise the pose graph.
+
+        The final scan is matched against the map built at the start of the run.
+        If that succeeds, the resulting pose is turned into a relative measurement
+        from pose 0 and added as the closing edge.
+        """
+        if self.first_map is None or len(self.scans) < 20:
+            return fused, None
+
+        start = fused[0]
+        last_points = self.scans[-1]
+        matched, error = icp(last_points, self.first_map,
+                             init=(start[0], start[1], start[2]),
+                             max_correspondence=1.0)
+
+        gap = float(np.hypot(fused[-1, 0] - start[0], fused[-1, 1] - start[1]))
+        if gap > max_gap or not np.isfinite(error) or error > 0.4:
+            return fused, None
+
+        z = relative_pose(start, matched)
+        graph = build_graph(fused, loop_constraint=(0, len(fused) - 1, z))
+        optimised, result = graph.optimise()
+        info = {"gap_m": gap, "loop_error": float(error),
+                "success": bool(result.success), "cost": float(result.cost)}
+        return optimised, info
+
+    def rebuild_map(self, poses):
+        """Re-integrate every stored scan at the given poses into a fresh grid."""
+        from .mapping import L_FREE, L_OCC  # noqa: F401
+
+        grid = OccupancyGrid(ROOM_W, ROOM_H, resolution=self.grid.resolution)
+        for pose, points_robot in zip(poses, self.scans):
+            world = scan_to_points(pose, points_robot)
+            grid.update(pose[:2], world, max_range=self.lidar.angle_max)
+        return grid
 
 
 def pose_errors(estimated, truth):

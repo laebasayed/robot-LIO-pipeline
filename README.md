@@ -52,16 +52,17 @@ One 49.8-second run around a 27.4 m loop in a corridor layout. Both estimators s
 exactly the same sensor stream; the only difference is whether the LiDAR and gyro
 are fused in.
 
-| | LiDAR-inertial (EKF) | Wheel odometry only |
-| --- | --- | --- |
-| **ATE (RMSE)** | **0.31 m** | 1.96 m |
-| **Final position error** | **0.39 m** | 3.38 m |
-| **Max position error** | **0.43 m** | 3.56 m |
-| **Heading RMSE** | **3.65°** | 25.84° |
-| Scan-match residual (mean) | 0.016 m | — |
+| | Wheel odometry only | LiDAR-inertial (EKF) | + pose-graph loop closure |
+| --- | --- | --- | --- |
+| **ATE (RMSE)** | 1.96 m | 0.31 m | **0.17 m** |
+| **Final position error** | 3.38 m | 0.39 m | **0.02 m** |
+| **Max position error** | 3.56 m | 0.43 m | **0.27 m** |
+| **Heading RMSE** | 25.84° | 3.65° | **0.88°** |
+| Scan-match residual (mean) | — | 0.016 m | 0.016 m |
 
-Fusing the two sources cuts the trajectory error by a factor of about six and the
-heading error by a factor of about seven.
+Fusing the two sources cuts the trajectory error by a factor of about six. Closing the
+loop on top of that takes the final position error from 0.39 m to 0.02 m, and the map's
+mean wall offset from 0.14 m to 0.10 m.
 
 Position and heading drift over the run:
 
@@ -85,6 +86,10 @@ Each 182 ms step, in this order:
    the heading correction is correlated with the bias state, the filter learns the
    gyro bias as it goes.
 5. **Map.** The corrected pose and scan update a log-odds occupancy grid.
+6. **Close the loop.** When the robot returns to where it started, the final scan is
+   matched against the map from the beginning of the run. That match becomes one extra
+   edge in an SE(2) pose graph, which is then optimised so the trajectory satisfies
+   every relative measurement at once.
 
 Two design points mattered more than anything else, and both are visible in the
 numbers above.
@@ -109,9 +114,10 @@ sahayak_lio/
   scan_match.py     point-to-point ICP, Kabsch solve, pose composition
   ekf.py            4-state EKF [x, y, theta, gyro bias]
   mapping.py        log-odds occupancy grid at 0.04 m
+  pose_graph.py     SE(2) pose graph for loop closure
   pipeline.py       the closed loop, plus ATE metrics
 run_demo.py         runs the loop, writes media/ and metrics.txt
-tests/test_pipeline.py   21 property checks
+tests/test_pipeline.py   28 property checks
 docs/DESIGN_NOTES.md     parameter provenance, design decisions, likely questions
 ```
 
@@ -143,11 +149,12 @@ Nothing here needs ROS.
 
 ## Known limitations
 
-- **No loop closure.** Scan matching is locally consistent but drifts globally, so
-  the map smears by 0.14 m on average around the loop. A proper fix is a pose
-  graph; a naive "distribute the closing error linearly" version was tried and made
-  the map *worse*, because moving poses independently breaks the local consistency
-  that produced the map in the first place.
+- **One loop edge only.** The closing constraint is a single ICP match between the
+  final scan and the map built at the start. It works for this single loop; a
+  multi-session or branching trajectory would need repeated loop detection and a
+  robust kernel, so that a bad closure cannot pull the whole graph.
+- **The optimiser is unweighted.** Every constraint is trusted equally, including the
+  closing edge. Weighting by the scan-match covariance would be the next step.
 - **The world is a stand-in.** The 2021 runs used Sahayak's Gazebo worlds
   (`my_world.world`, `cafe.world`); this repository uses a simplified 14 × 10 m
   corridor so the run is reproducible from a clean checkout without bag files.

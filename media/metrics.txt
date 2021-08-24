@@ -20,7 +20,14 @@ gyro bias, true             0.692 deg/s
 gyro bias, estimated        0.500 deg/s
 scan-match residual (mean)  0.0160 m
 
-map occupied cells          2735
-map known cells             76331
-occupied cell -> wall, mean 0.1409 m
-occupied cell -> wall, p90  0.3200 m
+loop closure gap            0.288 m
+loop edge residual before   0.0254 m
+ATE (RMSE) after loop closure 0.1685 m
+final position error, closed 0.0184 m
+max position error, closed    0.2673 m
+heading RMSE, closed         0.88 deg
+
+map occupied cells          3222
+map known cells             78067
+occupied cell -> wall, mean 0.0985 m
+occupied cell -> wall, p90  0.2001 m

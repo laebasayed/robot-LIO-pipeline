@@ -53,13 +53,13 @@ def map_accuracy(grid, walls, threshold=0.65):
     return float(np.mean(dist)), float(np.percentile(dist, 90))
 
 
-def plot_map(grid, fused, truth, path):
+def plot_map(grid, poses, truth, path):
     fig, ax = plt.subplots(figsize=(8.4, 6.2))
     extent = [0.0, grid.width * grid.resolution, 0.0, grid.height * grid.resolution]
     ax.imshow(grid.probability, origin="lower", extent=extent,
               cmap="Greys", vmin=0.0, vmax=1.0, interpolation="nearest")
     ax.plot(truth[:, 0], truth[:, 1], "--", color="#2b6cb0", lw=1.4, label="ground truth")
-    ax.plot(fused[:, 0], fused[:, 1], "-", color="#c53030", lw=1.6, label="LIO estimate")
+    ax.plot(poses[:, 0], poses[:, 1], "-", color="#c53030", lw=1.6, label="LIO estimate")
     ax.scatter([truth[0, 0]], [truth[0, 1]], marker="o", s=60, color="#2f855a",
                zorder=5, label="start")
     ax.set_xlim(0, ROOM_W)
@@ -74,14 +74,17 @@ def plot_map(grid, fused, truth, path):
     plt.close(fig)
 
 
-def plot_error(fused, odom, truth, path):
+def plot_error(fused, odom, truth, path, closed=None):
     pe_f, he_f = pose_errors(fused, truth)
     pe_o, he_o = pose_errors(odom, truth)
+    pe_c, he_c = pose_errors(closed, truth) if closed is not None else (None, None)
     t = np.arange(len(pe_f)) * SCAN_PERIOD
 
     fig, axes = plt.subplots(2, 1, figsize=(8.4, 6.0), sharex=True)
     axes[0].plot(t, pe_o, color="#b7791f", lw=1.2, label="wheel odometry")
     axes[0].plot(t, pe_f, color="#c53030", lw=1.6, label="LiDAR-inertial (EKF)")
+    if pe_c is not None:
+        axes[0].plot(t, pe_c, color="#2f855a", lw=1.6, label="after loop closure")
     axes[0].set_ylabel("position error (m)")
     axes[0].set_title("Position drift over the loop")
     axes[0].legend(fontsize=9)
@@ -89,6 +92,8 @@ def plot_error(fused, odom, truth, path):
 
     axes[1].plot(t, np.degrees(he_o), color="#b7791f", lw=1.2, label="wheel odometry")
     axes[1].plot(t, np.degrees(he_f), color="#c53030", lw=1.6, label="LiDAR-inertial (EKF)")
+    if he_c is not None:
+        axes[1].plot(t, np.degrees(he_c), color="#2f855a", lw=1.6, label="after loop closure")
     axes[1].set_ylabel("heading error (deg)")
     axes[1].set_xlabel("time (s)")
     axes[1].set_title("Heading error")
@@ -107,11 +112,15 @@ def main():
     out = pipeline.run()
     fused, odom, truth = out["fused"], out["odometry"], out["true"]
 
+    closed, loop_info = pipeline.close_loop(fused)
+    grid = pipeline.rebuild_map(closed) if loop_info else pipeline.grid
+
     pe_f, he_f = pose_errors(fused, truth)
     pe_o, he_o = pose_errors(odom, truth)
+    pe_c, he_c = pose_errors(closed, truth)
 
     walls = wall_points()
-    map_mean, map_p90 = map_accuracy(pipeline.grid, walls)
+    map_mean, map_p90 = map_accuracy(grid, walls)
 
     lines = []
     import matplotlib
@@ -143,8 +152,16 @@ def main():
     lines.append(f"gyro bias, estimated        {np.degrees(pipeline.last_bias):.3f} deg/s")
     lines.append(f"scan-match residual (mean)  {np.nanmean(out['scan_errors']):.4f} m")
     lines.append("")
-    lines.append(f"map occupied cells          {int(pipeline.grid.occupied().sum())}")
-    lines.append(f"map known cells             {int(pipeline.grid.known().sum())}")
+    if loop_info:
+        lines.append(f"loop closure gap            {loop_info['gap_m']:.3f} m")
+        lines.append(f"loop edge residual before   {loop_info['loop_error']:.4f} m")
+        lines.append(f"ATE (RMSE) after loop closure {ate(closed, truth):.4f} m")
+        lines.append(f"final position error, closed {pe_c[-1]:.4f} m")
+        lines.append(f"max position error, closed    {pe_c.max():.4f} m")
+        lines.append(f"heading RMSE, closed         {np.degrees(np.sqrt(np.mean(he_c ** 2))):.2f} deg")
+        lines.append("")
+    lines.append(f"map occupied cells          {int(grid.occupied().sum())}")
+    lines.append(f"map known cells             {int(grid.known().sum())}")
     lines.append(f"occupied cell -> wall, mean {map_mean:.4f} m")
     lines.append(f"occupied cell -> wall, p90  {map_p90:.4f} m")
 
@@ -153,8 +170,9 @@ def main():
     with open(os.path.join(MEDIA, "metrics.txt"), "w") as handle:
         handle.write(text + "\n")
 
-    plot_map(pipeline.grid, fused, truth, os.path.join(MEDIA, "map.png"))
-    plot_error(fused, odom, truth, os.path.join(MEDIA, "error.png"))
+    plot_map(grid, closed, truth, os.path.join(MEDIA, "map.png"))
+    plot_error(fused, odom, truth, os.path.join(MEDIA, "error.png"),
+               closed=closed if loop_info else None)
     print("\nfigures written to", MEDIA)
 
 

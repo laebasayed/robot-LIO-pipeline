@@ -43,6 +43,7 @@ the data the mapper sees.
 | Scan matching | Point-to-point ICP, Kabsch solve | Hector SLAM (Gauss-Newton scan matcher) |
 | Mapping | Log-odds occupancy grid | `hector_mapping`, `gmapping` |
 | Odometry / fusion | 4-state EKF over wheel speed and gyro | Nav stack + EKF, RTAB-Map for 3D |
+| Loop closure | SE(2) pose graph, solved with `least_squares` | Hector/GMapping map correction |
 | Simulation | Wall-segment world, ray casting | Gazebo, `my_world.world` / `cafe.world` |
 | Runtime | Python 3.8, no ROS | ROS 1 Noetic, C++ nodes and launch files |
 
@@ -81,11 +82,22 @@ built with a leading zero so that index `k` is the motion from `k-1` to `k`. Bui
 them from a wrapped `diff` shifts every motion by one sample and introduces error even
 with perfect inputs.
 
-**Loop closure is deliberately absent.** A linear redistribution of the closing error
-fixes the final pose but degrades the map, because moving poses independently breaks
-the local consistency that produced the map. The correct fix is a pose-graph
-optimiser, which is out of scope here. The residual 0.14 m smear around the loop is
-the honest consequence.
+**Loop closure is a pose graph, not a linear nudge.** The first attempt spread the
+closing error linearly along the trajectory. It fixed the final pose but made the map
+worse, because moving poses independently breaks the local consistency that produced
+the map in the first place. The working version keeps every consecutive relative
+measurement as a constraint, adds the single closing edge, and solves for the pose set
+that satisfies all of them at once — 3(N-1) unknowns, N = 274. That drops ATE from
+0.31 m to 0.17 m, the final error from 0.39 m to 0.02 m, and the map's mean wall
+offset from 0.14 m to 0.10 m. The optimiser is unweighted, which is the obvious next
+improvement: the closing edge should carry a covariance from the scan match rather
+than equal weight.
+
+**A one-off chain constraint is not testable in isolation.** `build()` derives the
+consecutive constraints from the poses it is given, so a test that wants to supply
+constraints independent of a wrong initial guess has to construct `PoseGraph` directly.
+The regression test does exactly that: exact relative measurements plus an exact loop
+edge must recover a deliberately drifted trajectory to within a millimetre.
 
 **Free-space rasterisation has an axis-order trap.** The ray samples are built as
 `(ray, coordinate, sample)` and must be reshaped as `(ray, sample, coordinate)` before
@@ -125,5 +137,5 @@ Short answers to the questions this is most likely to raise:
   consumed.
 - **How are the errors measured?** Absolute trajectory error: the RMSE of position
   error against the reference path, over all 274 scan steps.
-- **What is the weakest part?** The absence of loop closure, and the fact that the
-  test world is not the environment Sahayak actually operated in.
+- **What is the weakest part?** The loop closure relies on a single unweighted edge,
+  and the test world is a stand-in rather than the environment Sahayak operated in.
