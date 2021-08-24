@@ -36,10 +36,6 @@ class Pipeline:
 
         self.local_map = None
         self.map_window = 6
-        self.snapshot_index = 220
-        self.snapshot_local_map = None
-        self.snapshot_points_robot = None
-        self.snapshot_predicted = None
         self.last_bias = 0.0
 
     def run(self):
@@ -88,12 +84,6 @@ class Pipeline:
                     ekf.update_scan(matched)
 
             fused[k] = ekf.pose
-
-            if k == self.snapshot_index:
-                self.snapshot_local_map = (self.local_map.copy()
-                                           if self.local_map is not None else None)
-                self.snapshot_points_robot = points_robot.copy()
-                self.snapshot_predicted = ekf.pose.copy()
 
             # --- mapping -------------------------------------------------------
             pose = fused[k]

@@ -63,8 +63,6 @@ are fused in.
 Fusing the two sources cuts the trajectory error by a factor of about six and the
 heading error by a factor of about seven.
 
-![Trajectory](media/trajectory.png)
-
 Position and heading drift over the run:
 
 ![Error over time](media/error.png)
@@ -72,10 +70,6 @@ Position and heading drift over the run:
 The occupancy map, built online from the same scans:
 
 ![Occupancy map](media/map.png)
-
-One A2M8 revolution, before and after ICP correction:
-
-![Scan matching](media/scan_matching.png)
 
 ## How the pipeline works
 

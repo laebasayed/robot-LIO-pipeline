@@ -1,15 +1,13 @@
 """
-Run the full Sahayak LiDAR-inertial odometry pipeline and write every figure used
-in the README, plus the numbers quoted there.
+Run the full Sahayak LiDAR-inertial odometry pipeline and write the figures used in
+the README, plus the numbers quoted there.
 
     python3 run_demo.py
 
 Outputs land in media/:
-    map.png            occupancy grid with the estimated and true trajectories
-    trajectory.png     fused vs wheel-odometry vs ground truth
-    error.png          position and heading error over time
-    scan_matching.png  one scan before and after ICP correction
-    metrics.txt        the numbers, so they can be checked against the figures
+    map.png       occupancy grid with the estimated and true trajectories
+    error.png     position and heading error over time
+    metrics.txt   the numbers, so they can be checked against the figures
 """
 
 import os
@@ -76,24 +74,6 @@ def plot_map(grid, fused, truth, path):
     plt.close(fig)
 
 
-def plot_trajectory(fused, odom, truth, path):
-    fig, ax = plt.subplots(figsize=(7.6, 6.0))
-    ax.plot(truth[:, 0], truth[:, 1], "--", color="#2b6cb0", lw=2.0, label="ground truth")
-    ax.plot(fused[:, 0], fused[:, 1], "-", color="#c53030", lw=1.6, label="LiDAR-inertial (EKF)")
-    ax.plot(odom[:, 0], odom[:, 1], "-", color="#b7791f", lw=1.1, alpha=0.85,
-            label="wheel odometry only")
-    ax.scatter([truth[0, 0]], [truth[0, 1]], marker="o", s=55, color="#2f855a", zorder=5)
-    ax.set_aspect("equal")
-    ax.set_xlabel("x (m)")
-    ax.set_ylabel("y (m)")
-    ax.set_title("Trajectory: fused estimate vs dead reckoning")
-    ax.legend(loc="best", fontsize=9)
-    ax.grid(alpha=0.25)
-    fig.tight_layout()
-    fig.savefig(path, dpi=130)
-    plt.close(fig)
-
-
 def plot_error(fused, odom, truth, path):
     pe_f, he_f = pose_errors(fused, truth)
     pe_o, he_o = pose_errors(odom, truth)
@@ -115,40 +95,6 @@ def plot_error(fused, odom, truth, path):
     axes[1].legend(fontsize=9)
     axes[1].grid(alpha=0.25)
 
-    fig.tight_layout()
-    fig.savefig(path, dpi=130)
-    plt.close(fig)
-
-
-def plot_scan_matching(pipeline, path):
-    """
-    Show one scan before and after ICP: the raw scan placed with the odometry
-    prediction (red) and the same scan placed with the matched pose (green).
-    """
-    from sahayak_lio.scan_match import icp, scan_to_points
-
-    points_robot = pipeline.snapshot_points_robot
-    local_map = pipeline.snapshot_local_map
-    predicted = pipeline.snapshot_predicted
-
-    matched, _ = icp(points_robot, local_map,
-                     init=(predicted[0], predicted[1], predicted[2]))
-
-    robot_pts = scan_to_points(predicted, points_robot)
-    matched_pts = scan_to_points(matched, points_robot)
-
-    fig, ax = plt.subplots(figsize=(7.2, 6.0))
-    sample = local_map[::5]
-    ax.scatter(sample[:, 0], sample[:, 1], s=2, color="#a0aec0", label="local map")
-    ax.scatter(robot_pts[:, 0], robot_pts[:, 1], s=3, color="#c53030", alpha=0.6,
-               label="scan at odometry prediction")
-    ax.scatter(matched_pts[:, 0], matched_pts[:, 1], s=3, color="#2f855a", alpha=0.6,
-               label="scan after ICP")
-    ax.set_aspect("equal")
-    ax.set_xlabel("x (m)")
-    ax.set_ylabel("y (m)")
-    ax.set_title("Scan matching: one A2M8 revolution against the local map")
-    ax.legend(loc="upper right", fontsize=9, markerscale=4)
     fig.tight_layout()
     fig.savefig(path, dpi=130)
     plt.close(fig)
@@ -208,9 +154,7 @@ def main():
         handle.write(text + "\n")
 
     plot_map(pipeline.grid, fused, truth, os.path.join(MEDIA, "map.png"))
-    plot_trajectory(fused, odom, truth, os.path.join(MEDIA, "trajectory.png"))
     plot_error(fused, odom, truth, os.path.join(MEDIA, "error.png"))
-    plot_scan_matching(pipeline, os.path.join(MEDIA, "scan_matching.png"))
     print("\nfigures written to", MEDIA)
 
 
